@@ -255,6 +255,8 @@ export const $ZodType: core.$constructor<$ZodType> = /*@__PURE__*/ core.$constru
           const _ = ch._zod.check(payload as any) as any as ParsePayload;
 
           if (_ instanceof Promise && ctx?.async === false) {
+            // the sync entry throws $ZodAsyncError and abandons this promise; handle its rejection so a failing user callback doesn't become an unhandled rejection
+            (_ as unknown as Promise<unknown>).catch(() => {});
             throw new core.$ZodAsyncError();
           }
           if (asyncResult || _ instanceof Promise) {
