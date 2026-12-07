@@ -135,7 +135,7 @@ test("pick/omit/required/partial - do not allow unknown keys", () => {
   expect(() => schema.partial({ $unknown: true }).safeParse({})).toThrow();
 });
 
-test("pick - throws error on schema with refinements", () => {
+test("pick - keeps refinements on the picked shape", () => {
   const baseSchema = z.object({
     id: z.string(),
     name: z.string(),
@@ -152,12 +152,21 @@ test("pick - throws error on schema with refinements", () => {
     }
   });
 
-  expect(() => refinedSchema.pick({ name: true })).toThrow(
-    ".pick() cannot be used on object schemas containing refinements"
-  );
+  const picked = refinedSchema.pick({ name: true, items: true });
+  expect(() => picked).not.toThrow();
+  expect(picked.safeParse({ name: "x", items: [] }).success).toBe(false);
+  expect(picked.parse({ name: "x", items: ["a"] })).toEqual({ name: "x", items: ["a"] });
+  const emptyItems = picked.safeParse({ name: "x", items: [] });
+  if (!emptyItems.success) {
+    expect(emptyItems.error.issues[0]).toMatchObject({
+      code: "custom",
+      path: ["items"],
+      message: "Must have at least one item",
+    });
+  }
 });
 
-test("omit - throws error on schema with refinements", () => {
+test("omit - keeps refinements on the remaining shape", () => {
   const baseSchema = z.object({
     id: z.string(),
     name: z.string(),
@@ -174,12 +183,14 @@ test("omit - throws error on schema with refinements", () => {
     }
   });
 
-  expect(() => refinedSchema.omit({ id: true })).toThrow(
-    ".omit() cannot be used on object schemas containing refinements"
-  );
+  const omitted = refinedSchema.omit({ id: true });
+  expect(() => omitted).not.toThrow();
+  expect(omitted.safeParse({ name: "x", items: [] }).success).toBe(false);
+  expect(omitted.parse({ name: "x", items: ["a"] })).toEqual({ name: "x", items: ["a"] });
+  expect("id" in omitted.parse({ name: "x", items: ["a"] })).toBe(false);
 });
 
-test("pick - throws error on schema with refine", () => {
+test("pick - keeps a cross-field refine when its fields are picked", () => {
   const baseSchema = z.object({
     password: z.string(),
     confirmPassword: z.string(),
@@ -189,12 +200,20 @@ test("pick - throws error on schema with refine", () => {
     message: "Passwords must match",
   });
 
-  expect(() => refinedSchema.pick({ password: true })).toThrow(
-    ".pick() cannot be used on object schemas containing refinements"
-  );
+  expect(() => refinedSchema.pick({ password: true })).not.toThrow();
+  const picked = refinedSchema.pick({ password: true, confirmPassword: true });
+  expect(picked.parse({ password: "a", confirmPassword: "a" })).toEqual({
+    password: "a",
+    confirmPassword: "a",
+  });
+  const mismatch = picked.safeParse({ password: "a", confirmPassword: "b" });
+  expect(mismatch.success).toBe(false);
+  if (!mismatch.success) {
+    expect(mismatch.error.issues[0]?.message).toBe("Passwords must match");
+  }
 });
 
-test("omit - throws error on schema with refine", () => {
+test("omit - keeps a cross-field refine over the fields left behind", () => {
   const baseSchema = z.object({
     password: z.string(),
     confirmPassword: z.string(),
@@ -205,7 +224,14 @@ test("omit - throws error on schema with refine", () => {
     message: "Passwords must match",
   });
 
-  expect(() => refinedSchema.omit({ email: true })).toThrow(
-    ".omit() cannot be used on object schemas containing refinements"
-  );
+  const omitted = refinedSchema.omit({ email: true });
+  expect(omitted.parse({ password: "a", confirmPassword: "a" })).toEqual({
+    password: "a",
+    confirmPassword: "a",
+  });
+  const mismatch = omitted.safeParse({ password: "a", confirmPassword: "b", email: "e" });
+  expect(mismatch.success).toBe(false);
+  if (!mismatch.success) {
+    expect(mismatch.error.issues[0]?.message).toBe("Passwords must match");
+  }
 });

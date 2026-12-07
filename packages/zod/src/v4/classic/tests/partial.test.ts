@@ -359,7 +359,7 @@ test("optional with check", () => {
   `);
 });
 
-test("partial - throws error on schema with refinements", () => {
+test("partial - keeps refinements while making fields optional", () => {
   const baseSchema = z.object({
     id: z.string(),
     name: z.string(),
@@ -376,10 +376,13 @@ test("partial - throws error on schema with refinements", () => {
     }
   });
 
-  expect(() => refinedSchema.partial()).toThrow(".partial() cannot be used on object schemas containing refinements");
+  const partial = refinedSchema.partial();
+  expect(() => partial).not.toThrow();
+  expect(partial.safeParse({ items: [] }).success).toBe(false);
+  expect(partial.parse({ name: "x", items: ["a"] })).toEqual({ name: "x", items: ["a"] });
 });
 
-test("partial - throws error on schema with refine", () => {
+test("partial - keeps a cross-field refine over optional fields", () => {
   const baseSchema = z.object({
     password: z.string(),
     confirmPassword: z.string(),
@@ -389,7 +392,17 @@ test("partial - throws error on schema with refine", () => {
     message: "Passwords must match",
   });
 
-  expect(() => refinedSchema.partial()).toThrow(".partial() cannot be used on object schemas containing refinements");
+  const partial = refinedSchema.partial();
+  expect(partial.parse({})).toEqual({});
+  expect(partial.parse({ password: "a", confirmPassword: "a" })).toEqual({
+    password: "a",
+    confirmPassword: "a",
+  });
+  const mismatch = partial.safeParse({ password: "a", confirmPassword: "b" });
+  expect(mismatch.success).toBe(false);
+  if (!mismatch.success) {
+    expect(mismatch.error.issues[0]?.message).toBe("Passwords must match");
+  }
 });
 
 test("required - preserves refinements", () => {
@@ -489,9 +502,13 @@ test("exactPartial with mask", () => {
   expect(masked.safeParse({ country: "US", name: undefined }).success).toBe(false);
 });
 
-test("exactPartial - throws on schema with refinements", () => {
-  const refined = z.object({ name: z.string() }).refine(() => true);
-  expect(() => refined.exactPartial()).toThrow(
-    ".exactPartial() cannot be used on object schemas containing refinements"
-  );
+test("exactPartial - keeps refinements", () => {
+  const refined = z
+    .object({ name: z.string() })
+    .refine((data) => data.name !== "admin", { message: "Name cannot be admin" });
+  const exact = refined.exactPartial();
+  expect(() => exact).not.toThrow();
+  expect(exact.parse({})).toEqual({});
+  expect(exact.safeParse({ name: "admin" }).success).toBe(false);
+  expect(exact.parse({ name: "user" })).toEqual({ name: "user" });
 });

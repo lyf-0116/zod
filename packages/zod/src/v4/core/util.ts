@@ -767,16 +767,11 @@ export const BIGINT_FORMAT_RANGES: Record<checks.$ZodBigIntFormats, [bigint, big
 export function pick(schema: schemas.$ZodObject, mask: Record<string, unknown>): any {
   const currDef = schema._zod.def;
 
-  const checks = currDef.checks;
-  const hasChecks = checks && checks.length > 0;
-  if (hasChecks) {
-    throw new Error(".pick() cannot be used on object schemas containing refinements");
-  }
-
   const newShape: Writeable<schemas.$ZodShape> = {};
   mirrorShape(newShape, schema, maskedKeys(schema, mask));
 
-  return clone(schema, mergeDefs(currDef, { shape: newShape, checks: [] })) as any;
+  // keep the object's checks; they run against the derived shape
+  return clone(schema, mergeDefs(currDef, { shape: newShape })) as any;
 }
 
 // the mask keys that select something, checked against the source's shape without resolving it
@@ -796,12 +791,6 @@ function maskedKeys(schema: schemas.$ZodObject, mask: object): PropertyKey[] {
 export function omit(schema: schemas.$ZodObject, mask: object): any {
   const currDef = schema._zod.def;
 
-  const checks = currDef.checks;
-  const hasChecks = checks && checks.length > 0;
-  if (hasChecks) {
-    throw new Error(".omit() cannot be used on object schemas containing refinements");
-  }
-
   const omitted = new Set(maskedKeys(schema, mask));
   const newShape: Writeable<schemas.$ZodShape> = {};
   mirrorShape(
@@ -810,7 +799,7 @@ export function omit(schema: schemas.$ZodObject, mask: object): any {
     Reflect.ownKeys(sourceShape(schema)).filter((key) => !omitted.has(key))
   );
 
-  return clone(schema, mergeDefs(currDef, { shape: newShape, checks: [] }));
+  return clone(schema, mergeDefs(currDef, { shape: newShape }));
 }
 
 export function extend(schema: schemas.$ZodObject, shape: schemas.$ZodShape): any {
@@ -873,15 +862,9 @@ export function merge(a: schemas.$ZodObject, b: schemas.$ZodObject): any {
 export function partial(
   Class: SchemaClass<schemas.$ZodOptional> | null,
   schema: schemas.$ZodObject,
-  mask: object | undefined,
-  name = "partial"
+  mask: object | undefined
 ): any {
   const currDef = schema._zod.def;
-  const checks = currDef.checks;
-  const hasChecks = checks && checks.length > 0;
-  if (hasChecks) {
-    throw new Error(`.${name}() cannot be used on object schemas containing refinements`);
-  }
 
   const selected = mask ? new Set(maskedKeys(schema, mask)) : undefined;
   const newShape: Writeable<schemas.$ZodShape> = {};
@@ -893,7 +876,7 @@ export function partial(
       ((value, key) => (selected && !selected.has(key) ? value : new Class({ type: "optional", innerType: value })))
   );
 
-  return clone(schema, mergeDefs(schema._zod.def, { shape: newShape, checks: [] })) as any;
+  return clone(schema, mergeDefs(currDef, { shape: newShape })) as any;
 }
 
 export function required(
